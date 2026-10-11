@@ -1,10 +1,50 @@
 # copilot-usage-tracker
 
-Usage & cost tracking for **GitHub Copilot at enterprise scale**, built for
-engineering leaders and FinOps: per-user AI-credit consumption, dollar costs,
-month-over-month trends, unusual-activity alerts, team attribution, budgets,
-and one-click executive summaries — on top of GitHub's official usage
-metrics and billing APIs.
+[![CI](https://github.com/Sanjays2402/copilot-usage-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/Sanjays2402/copilot-usage-tracker/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Know exactly what GitHub Copilot costs you. Per-user AI-credit tracking,
+real dollar spend, team chargeback, budgets, and month-end forecasts,
+built on GitHub's official usage and billing APIs.
+
+Copilot bills in AI credits now (1 credit = $0.01), metered on the tokens
+each model actually processes. This is the FinOps layer GitHub doesn't
+ship: track it, attribute it, budget it.
+
+## Quickstart
+
+```bash
+pip install -e ".[dashboard]"            # Python 3.10+
+export COPILOT_ORG="acme-corp"          # or COPILOT_ENTERPRISE="acme"
+copilot-usage login                     # guided auth; the token lives in your OS keyring
+copilot-usage collect --day 2026-10-10  # pull a day's usage from GitHub
+copilot-usage report --month 2026-10 --seats 200 --plan business
+streamlit run dashboard/app.py          # Overview / Teams / Users / Models & Tokens / Budgets
+```
+
+No GitHub access handy? The cost model works without a token:
+
+```bash
+$ copilot-usage estimate --credits 380000 --seats 200 --plan business
+{
+  "plan": "business",
+  "seats": 200,
+  "seat_cost_usd": 3800.0,
+  "credits_used": 380000.0,
+  "included_credits": 380000.0,
+  "overage_credits": 0.0,
+  "overage_cost_usd": 0.0,
+  "total_cost_usd": 3800.0,
+  "utilization": 1.0
+}
+```
+
+Prefer no terminal at all? Grab the installer from the
+[Releases page](https://github.com/Sanjays2402/copilot-usage-tracker/releases):
+a setup wizard on Windows, a drag-to-Applications DMG on macOS. The app
+walks you through one-time setup inside the window and lives in the
+system tray / menu bar from there. See below under Install.
 
 ## Screenshots
 
@@ -98,25 +138,14 @@ FinOps layer GitHub doesn't ship: track it, attribute it, budget it.
 the app and it walks you through a one-time setup **inside the window**:
 enter your organization or enterprise, paste a GitHub token (stored only
 in your OS keyring, never in a file), and click **Collect latest**. That's
-it — no PowerShell, no commands.
-
-The app lives in the system tray (Windows) or menu bar (macOS); click the
-icon to pop up the dashboard. The dashboard sidebar has **Collect latest**
-and **Settings**, so day-to-day use never leaves the GUI. See
+it — no PowerShell, no commands. See
 [packaging/](packaging/) for build, signing, and notarization details.
 
-## From source (developers)
-
-```bash
-pip install -e ".[dashboard]"
-export COPILOT_ORG="acme-corp"   # or COPILOT_ENTERPRISE="acme"
-streamlit run dashboard/app.py
-```
-
-The CLI (`copilot-usage collect`, `report`, `billing`, `budget-check`,
-`estimate`, …) documents itself via `copilot-usage --help`. The token is
-resolved from `GITHUB_TOKEN`, the OS keyring, the `gh` CLI, or a hidden
-prompt — the tool never stores it anywhere.
+From source, the CLI (`copilot-usage collect`, `report`, `billing`,
+`budget-check`, `estimate`, …) documents itself via
+`copilot-usage --help`. The token is resolved from `GITHUB_TOKEN`, the OS
+keyring, the `gh` CLI, or a hidden prompt — the tool never stores it
+anywhere.
 
 Required token permissions: enterprise/org owner, billing manager, or a
 custom role with **View Enterprise Copilot Metrics**. The tool is strictly
