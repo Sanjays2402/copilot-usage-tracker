@@ -12,13 +12,6 @@ pytest -q
 ruff check src tests
 ```
 
-**Run the tests on Linux or in WSL, not directly on Windows.** On Windows some tests don't use a temporary folder: they overwrite the app's real settings in `%LOCALAPPDATA%\Sanjays2402\copilot-usage-tracker`, and three of them then fail.
-
-Known problems with the newest tools, not caused by your change:
-
-- `test_billing_output_is_valid_json` fails with newer versions of `click`, which no longer accept `mix_stderr`.
-- Newer versions of `ruff` report two style problems in `tests/test_bughunt_fixes.py`.
-
 ## Where things are
 
 - `src/copilot_usage_tracker/collector.py`: talks to the GitHub API

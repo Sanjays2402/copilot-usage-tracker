@@ -35,8 +35,6 @@ class FakeClient:
 
 @pytest.fixture()
 def collection_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     monkeypatch.delenv("COPILOT_ENTERPRISE", raising=False)
     monkeypatch.delenv("COPILOT_ORG", raising=False)
     monkeypatch.setenv("COPILOT_DB", str(tmp_path / "test.db"))
