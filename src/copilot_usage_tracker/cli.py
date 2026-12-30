@@ -144,6 +144,11 @@ def export_tokens(year: int, month: int, report_type: str) -> None:
     GitHub's current billing-reports docs if the API rejects it.
     """
     policy, settings, scope, audit = _policy_and_settings()
+    anonymize = policy.privacy.anonymize_users
+    try:
+        salt = policy.ensure_salt() if anonymize else ""
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
     client = wire_client(BillingReportsClient(settings, audit=audit), policy)
     store = UsageStore(settings.db_path)
 
@@ -154,8 +159,6 @@ def export_tokens(year: int, month: int, report_type: str) -> None:
     rows = client.download_csv(url)
     click.echo(f"Downloaded {len(rows)} rows")
 
-    anonymize = policy.privacy.anonymize_users
-    salt = policy.ensure_salt() if anonymize else ""
     stored = 0
     for r in rows:
         user = str(r.get("user") or r.get("user_login") or "")

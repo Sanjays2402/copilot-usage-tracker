@@ -52,6 +52,8 @@ def run_collection(day: str, with_teams: bool = True, progress: ProgressFn | Non
             progress(msg)
 
     policy = load_policy()
+    if policy.collection.collect_per_user and policy.privacy.anonymize_users:
+        policy.ensure_salt()
     settings = load_settings(policy)
     scope = settings.enterprise or settings.org
     if not policy.scope_allowed(scope):
