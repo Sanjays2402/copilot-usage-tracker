@@ -125,6 +125,51 @@ def test_forecast_month_end(store):
     assert fc["projected_total_usd"] == 190.00
 
 
+def _december_forecast(tmp_path, credits_by_day):
+    """Forecast for December 2026: 23 weekdays, 8 weekend days, the 1st is a Tuesday."""
+    s = UsageStore(tmp_path / "december.db")
+    for day, credits in credits_by_day.items():
+        s.upsert_scope_day(f"2026-12-{day:02d}", "acme", "enterprise", ai_credits_used=credits)
+    fc = forecast_month_end(s, "2026-12", "acme", PriceBook.for_plan("business"), seats=10)
+    s.close()
+    return fc
+
+
+WEEKDAYS_TO_11TH = [1, 2, 3, 4, 7, 8, 9, 10, 11]
+
+
+def test_forecast_team_that_rests_at_weekends(tmp_path):
+    fc = _december_forecast(tmp_path, dict.fromkeys(WEEKDAYS_TO_11TH, 100))
+    assert fc["projected_credits"] == 2300.0
+    assert fc["daily_run_rate"] == 100.0
+
+
+def test_forecast_weekend_rows_with_zero_credits(tmp_path):
+    fc = _december_forecast(tmp_path, {**dict.fromkeys(WEEKDAYS_TO_11TH, 100), 5: 0, 6: 0})
+    assert fc["projected_credits"] == 2300.0
+
+
+def test_forecast_team_that_works_every_day(tmp_path):
+    fc = _december_forecast(tmp_path, dict.fromkeys(range(1, 12), 100))
+    assert fc["projected_credits"] == 3100.0
+
+
+def test_forecast_quieter_weekends(tmp_path):
+    fc = _december_forecast(tmp_path, {**dict.fromkeys(WEEKDAYS_TO_11TH, 100), 5: 20, 6: 40})
+    assert fc["projected_credits"] == 23 * 100 + 8 * 30
+
+
+def test_forecast_missing_weekday_does_not_lower_the_result(tmp_path):
+    days = [d for d in WEEKDAYS_TO_11TH if d != 8]
+    fc = _december_forecast(tmp_path, dict.fromkeys(days, 100))
+    assert fc["projected_credits"] == 2300.0
+
+
+def test_forecast_less_than_a_week_of_data_uses_all_days(tmp_path):
+    fc = _december_forecast(tmp_path, dict.fromkeys(WEEKDAYS_TO_11TH[:6], 100))
+    assert fc["projected_credits"] == 3100.0
+
+
 def test_forecast_no_data(store):
     book = PriceBook.for_plan("business")
     fc = forecast_month_end(store, "2026-10", "acme", book, seats=10)
