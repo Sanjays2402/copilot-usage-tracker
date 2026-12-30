@@ -75,14 +75,15 @@ class Policy:
     audit: AuditPolicy = field(default_factory=AuditPolicy)
 
     def ensure_salt(self) -> str:
-        """Return the pseudonymization salt, generating one if needed.
-
-        Note: a generated salt is NOT persisted -- pass a stable salt via
-        policy.yaml or COPILOT_USER_SALT or pseudonyms will churn between runs.
-        """
-        if not self.privacy.user_salt:
-            self.privacy.user_salt = os.environ.get("COPILOT_USER_SALT") or secrets.token_hex(16)
-        return self.privacy.user_salt
+        """Return a configured stable salt; never generate an ephemeral one."""
+        salt = self.privacy.user_salt or os.environ.get("COPILOT_USER_SALT", "")
+        if not isinstance(salt, str) or not salt.strip():
+            raise ValueError(
+                "User anonymization requires a stable salt. Set COPILOT_USER_SALT "
+                "or privacy.user_salt in policy.yaml (init-policy generates one)."
+            )
+        self.privacy.user_salt = salt
+        return salt
 
     def scope_allowed(self, scope: str) -> bool:
         if not self.collection.allowed_scopes:
