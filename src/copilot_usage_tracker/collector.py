@@ -42,8 +42,45 @@ REPORTS = {
     },
 }
 
+MAX_ATTEMPTS = 3
+DEFAULT_WAIT = 60  # seconds, when GitHub doesn't say how long to wait
+MAX_WAIT = 3600  # GitHub's rate limit window is one hour
 
-class CopilotReportsClient(AuditMixin):
+
+def _is_rate_limited(resp: requests.Response) -> bool:
+    return resp.status_code == 429 or (
+        resp.status_code == 403 and "rate limit" in resp.text.lower()
+    )
+
+
+def _rate_limit_wait(resp: requests.Response) -> float:
+    """Seconds to wait: Retry-After, then X-RateLimit-Reset, then a default."""
+    for header, start in (("Retry-After", 0), ("X-RateLimit-Reset", time.time())):
+        try:
+            wait = int(resp.headers[header]) - start
+        except (KeyError, ValueError):
+            continue
+        return min(max(wait, 0) + 1, MAX_WAIT)
+    return DEFAULT_WAIT
+
+
+class _GitHubClient(AuditMixin):
+    """What both API clients share: a GET that waits out GitHub's rate limits."""
+
+    session: requests.Session
+
+    def _get_response(self, url: str, params: dict | None, note: str = "") -> requests.Response:
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            resp = self.session.get(url, params=params, timeout=60)
+            self._audit("GET", resp.url, resp.status_code, note=note)
+            if attempt == MAX_ATTEMPTS or not _is_rate_limited(resp):
+                break
+            time.sleep(_rate_limit_wait(resp))
+        resp.raise_for_status()
+        return resp
+
+
+class CopilotReportsClient(_GitHubClient):
     """Client for the report-based Copilot usage metrics API."""
 
     def __init__(self, settings: Settings, audit: AuditLogger | None = None):
@@ -71,17 +108,7 @@ class CopilotReportsClient(AuditMixin):
         return f"/orgs/{self.settings.org}/copilot/metrics/reports"
 
     def _get(self, path: str, params: dict | None = None) -> Any:
-        url = f"{self.settings.api_base}{path}"
-        for _ in range(3):
-            resp = self.session.get(url, params=params, timeout=60)
-            self._audit("GET", resp.url, resp.status_code)
-            if resp.status_code == 403 and "rate limit" in resp.text.lower():
-                reset = int(resp.headers.get("X-RateLimit-Reset", time.time() + 60))
-                time.sleep(max(reset - time.time(), 0) + 1)
-                continue
-            resp.raise_for_status()
-            return resp.json()
-        raise RuntimeError(f"GET {path} failed after retries")
+        return self._get_response(f"{self.settings.api_base}{path}", params).json()
 
     def report_links(self, report: str, day: str | None = None) -> tuple[list[str], str]:
         """Return (download_links, report_day) for a report.
@@ -134,7 +161,7 @@ class CopilotReportsClient(AuditMixin):
         return self.fetch_report(REPORTS[self._scope]["repos_day"], day)
 
 
-class BillingClient(AuditMixin):
+class BillingClient(_GitHubClient):
     """Client for GitHub's AI-credit billing endpoint (enterprise scope).
 
     Returns exact billing figures: per-user, per-model ``usageItems`` with
@@ -175,10 +202,7 @@ class BillingClient(AuditMixin):
             f"{self.settings.api_base}/enterprises/{self.settings.enterprise}"
             f"/settings/billing/ai_credit/usage"
         )
-        resp = self.session.get(url, params=params, timeout=60)
-        self._audit("GET", resp.url, resp.status_code, note="ai-credit billing")
-        resp.raise_for_status()
-        payload = resp.json()
+        payload = self._get_response(url, params, note="ai-credit billing").json()
         if isinstance(payload, dict) and "usageItems" in payload:
             return payload["usageItems"]
         return payload if isinstance(payload, list) else []
