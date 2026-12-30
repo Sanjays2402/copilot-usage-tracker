@@ -6,6 +6,8 @@ trivially testable and the Streamlit app stays a thin presentation layer.
 
 from __future__ import annotations
 
+from datetime import date
+
 from .budgets import Budget, check_budgets
 from .store import UsageStore
 from .tokens import PriceBook, credits_to_usd
@@ -105,6 +107,8 @@ def forecast_month_end(
 
     Uses days that actually have collected data (not the calendar day),
     so a mid-month view and a partial backfill both extrapolate sanely.
+    From a week of data on, weekdays and weekend days are projected
+    separately, so weekends without any use aren't counted as working days.
     """
     import calendar
 
@@ -115,6 +119,16 @@ def forecast_month_end(
     credits_so_far = sum(r["ai_credits_used"] for r in daily)
     run_rate = credits_so_far / days_elapsed if days_elapsed else 0.0
     projected_credits = run_rate * days_in_month
+
+    by_kind: dict[bool, list[float]] = {False: [], True: []}  # is it a weekend day?
+    for r in daily:
+        by_kind[date.fromisoformat(r["day"]).weekday() >= 5].append(r["ai_credits_used"])
+    if days_elapsed >= 7 and by_kind[False]:
+        weekend_days = sum(date(year, mon, d).weekday() >= 5 for d in range(1, days_in_month + 1))
+        days = {False: days_in_month - weekend_days, True: weekend_days}
+        projected_credits = sum(
+            sum(used) / len(used) * days[kind] for kind, used in by_kind.items() if used
+        )
     cost = book.monthly_cost(seats, projected_credits)
     return {
         "month": month,
