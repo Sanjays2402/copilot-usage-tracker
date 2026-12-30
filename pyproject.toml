@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "click>=8.2",  # tests read stdout and stderr separately
     "pytest>=8.0",
     "ruff>=0.4",
     "Pillow>=10",

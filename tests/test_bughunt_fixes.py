@@ -76,7 +76,7 @@ def test_billing_output_is_valid_json(tmp_path, monkeypatch, clean_env):
         "_policy_and_settings",
         lambda: (Policy(), object(), "acme", None),
     )
-    result = CliRunner(mix_stderr=False).invoke(
+    result = CliRunner().invoke(
         cli_mod.main, ["billing", "--year", "2026", "--month", "9"]
     )
     assert result.exit_code == 0, result.output
@@ -115,7 +115,7 @@ def test_load_policy_non_dict_section(tmp_path, monkeypatch, clean_env):
 
 # --- appconfig.py: malformed config.yaml must not crash --------------------
 def test_load_app_config_list_yaml(tmp_path, monkeypatch):
-    import copilot_usage_tracker.appconfig as appconfig
+    from copilot_usage_tracker import appconfig
 
     path = tmp_path / "config.yaml"
     path.write_text("- enterprise\n", encoding="utf-8")
@@ -223,8 +223,7 @@ def test_read_audit_log_large_file_newest_first(tmp_path):
 
     path = tmp_path / "audit.jsonl"
     with open(path, "w", encoding="utf-8") as f:
-        for i in range(5000):
-            f.write(_json.dumps({"n": i}) + "\n")
+        f.writelines(_json.dumps({"n": i}) + "\n" for i in range(5000))
     records = read_audit_log(path, limit=200)
     assert len(records) == 200
     assert records[0]["n"] == 4999  # newest first
