@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from datetime import date, timedelta
 
 import click
 
@@ -30,7 +31,7 @@ from .policy import (
 )
 from .privacy import pseudonym
 from .store import UsageStore
-from .sync import run_collection, summary_line, wire_client
+from .sync import run_collection, summary_line, wire_client, yesterday_str
 from .tokens import PriceBook
 
 
@@ -115,16 +116,73 @@ def purge(days: int | None, dry_run: bool) -> None:
     click.echo(f"Purged {total} rows older than {days} days: {counts}")
 
 
-@main.command()
-@click.option("--day", required=True, help="Report day as YYYY-MM-DD")
-@click.option("--with-teams", is_flag=True, help="Also fetch user-teams and build team rollups")
-def collect(day: str, with_teams: bool) -> None:
-    """Pull a day's usage reports from GitHub and store local snapshots."""
+def _report_date(value: str, option: str) -> date:
     try:
-        summary = run_collection(day, with_teams=with_teams, progress=click.echo)
-    except (TokenNotFoundError, ValueError) as exc:
-        raise click.ClickException(str(exc)) from exc
-    click.echo(summary_line(summary))
+        parsed = date.fromisoformat(value)
+        if parsed.isoformat() != value:
+            raise ValueError
+        return parsed
+    except ValueError as exc:
+        raise click.BadParameter("expected YYYY-MM-DD", param_hint=option) from exc
+
+
+def _collection_range(
+    day: str | None, since: str | None, until: str | None, days: int | None
+) -> tuple[date, date]:
+    if (since is None) != (until is None):
+        raise click.UsageError("--since and --until must be used together")
+    if sum(value is not None for value in (day, since, days)) != 1:
+        raise click.UsageError("Choose one of --day, --since with --until, or --days")
+    if day is not None:
+        report = _report_date(day, "--day")
+        return report, report
+    if days is not None:
+        last = date.fromisoformat(yesterday_str())
+        try:
+            return last - timedelta(days=days - 1), last
+        except OverflowError as exc:
+            raise click.BadParameter("range starts before year 1", param_hint="--days") from exc
+    assert since is not None and until is not None
+    first = _report_date(since, "--since")
+    last = _report_date(until, "--until")
+    if last < first:
+        raise click.UsageError("--until cannot be earlier than --since")
+    return first, last
+
+
+@main.command()
+@click.option("--day", help="One report day (YYYY-MM-DD)")
+@click.option("--since", help="First day, inclusive (YYYY-MM-DD). Requires --until.")
+@click.option("--until", help="Last day, inclusive (YYYY-MM-DD). Requires --since.")
+@click.option(
+    "--days", type=click.IntRange(min=1), help="Last N complete days, ending yesterday (local time)"
+)
+@click.option("--with-teams", is_flag=True, help="Also fetch user-teams and build team rollups")
+def collect(
+    day: str | None, since: str | None, until: str | None, days: int | None, with_teams: bool
+) -> None:
+    """Store snapshots for one day, an inclusive range, or the last N complete days."""
+    first, last = _collection_range(day, since, until, days)
+    count = (last - first).days + 1
+    totals = {"users": 0, "credits": 0, "usd": 0, "teams": 0, "purged": 0}
+    for offset in range(count):
+        current = (first + timedelta(days=offset)).isoformat()
+        try:
+            summary = run_collection(current, with_teams=with_teams, progress=click.echo)
+        except (TokenNotFoundError, ValueError) as exc:
+            message = str(exc) if day is not None else f"Collection failed for {current}: {exc}"
+            raise click.ClickException(message) from exc
+        except Exception as exc:
+            # Avoid printing request details such as signed download URLs.
+            raise click.ClickException(
+                f"Collection failed for {current} ({type(exc).__name__})"
+            ) from exc
+        click.echo(summary_line(summary))
+        for key in totals:
+            totals[key] += summary[key]
+    if day is None:
+        duration = "1 day" if count == 1 else f"{count} days"
+        click.echo("Total: " + summary_line({**totals, "day": duration}))
 
 
 @main.command("export-tokens")

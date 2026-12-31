@@ -23,6 +23,22 @@ copilot-usage report --month 2026-10 --seats 200 --plan business
 streamlit run dashboard/app.py          # Overview / Teams / Users / Models & Tokens / Budgets
 ```
 
+To backfill missed reports, choose one of these alternatives to `--day`:
+
+```bash
+copilot-usage collect --since 2026-10-01 --until 2026-10-07 --with-teams
+copilot-usage collect --days 7
+```
+
+The first command includes both dates. The second collects the last seven
+complete days through yesterday in your local time zone. Add `--with-teams`
+to any mode for team rollups. Each day runs oldest first with the usual
+privacy and retention settings. The final totals count daily rows, so one
+user active on three days can contribute three rows. If a day fails, the
+command stops and reports its date. Earlier snapshots remain stored subject
+to retention. Resume with `--since` set to the failed date and the same
+`--until` date.
+
 No GitHub access handy? The cost model works without a token:
 
 ```bash
